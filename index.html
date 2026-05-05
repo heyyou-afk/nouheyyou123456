@@ -3,287 +3,458 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NOU! 星際對戰</title>
+    <title>NOU! 星際連線對戰</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;900&family=Noto+Sans+TC:wght@400;700&display=swap');
+        
         body { 
-            background-color: #050507; 
-            color: white; 
-            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #020204; 
+            color: #e0e0e0; 
+            font-family: 'Noto Sans TC', sans-serif;
             overflow: hidden;
             margin: 0;
         }
-        .bg-star-pattern {
-            background-image: radial-gradient(circle at 2px 2px, rgba(255,255,255,0.05) 1px, transparent 0);
-            background-size: 40px 40px;
+
+        .font-game { font-family: 'Orbitron', sans-serif; }
+
+        .space-bg {
+            background: radial-gradient(circle at 50% 50%, #1a1a2e 0%, #020204 100%);
+            position: fixed;
+            inset: 0;
+            z-index: -1;
         }
-        .no-scrollbar::-webkit-scrollbar { display: none; }
-        .card-inner { transition: transform 0.6s; transform-style: preserve-3d; }
-        .card:hover .card-inner { transform: translateY(-20px) scale(1.05); }
+
+        .star {
+            position: absolute;
+            background: white;
+            border-radius: 50%;
+            opacity: 0.3;
+            animation: twinkle var(--duration) infinite;
+        }
+
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 1; }
+        }
+
+        .card-shadow {
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5), inset 0 0 15px rgba(255,255,255,0.1);
+        }
+
+        .btn-glow:hover {
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.5);
+        }
     </style>
 </head>
-<body class="bg-star-pattern h-screen flex flex-col">
+<body class="h-screen flex flex-col">
+    <div class="space-bg" id="stars-container"></div>
 
-    <!-- 加載中畫面 -->
-    <div id="loader" class="fixed inset-0 z-[100] bg-[#050507] flex flex-col items-center justify-center">
-        <div class="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-        <p class="mt-4 text-xs tracking-widest text-gray-500 uppercase">正在啟動系統...</p>
+    <!-- 加載遮罩 -->
+    <div id="loader" class="fixed inset-0 z-[100] bg-black flex flex-col items-center justify-center">
+        <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+        <p class="mt-6 font-game tracking-widest text-blue-400 animate-pulse">SYSTEM INITIALIZING...</p>
     </div>
 
     <!-- 主選單 -->
-    <div id="menu-view" class="hidden flex-1 flex flex-col items-center justify-center p-6">
-        <div class="text-center mb-16">
-            <h1 class="text-8xl font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white to-gray-800">NOU!</h1>
-            <p class="text-blue-400 font-mono tracking-[0.5em] text-[10px] uppercase mt-2">星際對戰 · 繁體中文版</p>
+    <div id="menu-view" class="hidden flex-1 flex flex-col items-center justify-center p-6 z-10">
+        <div class="text-center mb-12">
+            <h1 class="text-9xl font-game font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-blue-400 to-indigo-900">NOU!</h1>
+            <p class="text-blue-300 font-game tracking-[0.4em] text-xs mt-4">INTERSTELLAR BATTLE SERVER</p>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-2xl">
-            <div class="bg-white/5 border border-white/10 p-8 rounded-3xl backdrop-blur-sm">
-                <h3 class="text-xl font-bold italic mb-6 flex items-center gap-2">聯機對戰</h3>
-                <input id="room-id-input" type="text" placeholder="輸入 6 位房號" class="w-full bg-black/40 border border-white/10 rounded-xl p-4 mb-4 text-center font-mono tracking-widest outline-none focus:border-blue-500">
-                <button id="btn-join" class="w-full py-4 bg-blue-600 rounded-xl font-bold hover:bg-blue-500 transition-all">加入房間</button>
+        <div class="w-full max-w-md space-y-4">
+            <div class="bg-white/5 border border-white/10 p-6 rounded-2xl backdrop-blur-md">
+                <h3 class="text-sm font-bold text-gray-400 mb-4 tracking-widest">建立新戰場</h3>
+                <button id="btn-create-multi" class="w-full py-4 bg-blue-600 rounded-xl font-bold hover:bg-blue-500 transition-all btn-glow flex items-center justify-center gap-2">
+                    <span>建立連線房間</span>
+                </button>
             </div>
 
-            <div class="bg-white/5 border border-white/10 p-8 rounded-3xl backdrop-blur-sm">
-                <h3 class="text-xl font-bold italic mb-6 flex items-center gap-2">單機模式</h3>
-                <div class="grid grid-cols-1 gap-3">
-                    <button id="btn-solo" class="py-4 bg-gradient-to-r from-purple-600 to-blue-600 rounded-xl font-bold hover:opacity-90">1 VS 3 電腦對戰</button>
-                    <button id="btn-create" class="py-4 bg-white/5 border border-white/10 rounded-xl font-bold hover:bg-white/10">建立多人房間</button>
+            <div class="bg-white/5 border border-white/10 p-6 rounded-2xl backdrop-blur-md">
+                <h3 class="text-sm font-bold text-gray-400 mb-4 tracking-widest">加入現有戰場</h3>
+                <div class="flex gap-2">
+                    <input id="room-input" type="text" maxlength="6" placeholder="輸入房號" class="flex-1 bg-black/40 border border-white/10 rounded-xl p-4 text-center font-game tracking-widest outline-none focus:border-blue-500">
+                    <button id="btn-join-multi" class="px-8 bg-white/10 border border-white/20 rounded-xl font-bold hover:bg-white/20 transition-all">加入</button>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- 遊戲介面 -->
-    <div id="game-view" class="hidden flex-1 flex flex-col h-full">
-        <!-- 頂部資訊 -->
-        <div class="p-4 flex justify-between items-center bg-black/50 border-b border-white/5 backdrop-blur-md">
-            <div class="flex items-center gap-4">
-                <div id="display-room-id" class="px-4 py-1.5 bg-white/5 rounded-full border border-white/10 text-[10px] font-mono text-blue-400 uppercase">ROOM: #000000</div>
-                <div id="turn-indicator" class="px-4 py-1.5 rounded-full text-[10px] font-bold bg-blue-600 text-white">你的回合</div>
+    <!-- 遊戲大廳 / 等待介面 -->
+    <div id="lobby-view" class="hidden flex-1 flex flex-col items-center justify-center p-6 z-10">
+        <div class="bg-white/5 border border-white/10 p-8 rounded-3xl backdrop-blur-xl w-full max-w-lg text-center">
+            <h2 class="text-3xl font-game font-bold mb-2">等待中...</h2>
+            <div id="lobby-room-display" class="text-5xl font-game font-black text-blue-400 mb-8 tracking-widest">#000000</div>
+            
+            <div class="space-y-3 mb-8" id="lobby-player-list">
+                <!-- 玩家列表 -->
             </div>
-            <button id="btn-exit" class="px-4 py-1.5 bg-red-500/10 text-red-500 rounded-lg text-xs font-bold hover:bg-red-500 hover:text-white transition-all">退出</button>
+
+            <div class="flex gap-4">
+                <button id="btn-start-game" class="hidden flex-1 py-4 bg-green-600 rounded-xl font-bold hover:bg-green-500 transition-all">開始遊戲</button>
+                <button id="btn-leave-lobby" class="flex-1 py-4 bg-white/5 border border-white/10 rounded-xl font-bold hover:bg-red-500/20">離開房間</button>
+            </div>
+            <p id="lobby-host-msg" class="mt-4 text-xs text-gray-500 italic">只有房主可以開始遊戲</p>
+        </div>
+    </div>
+
+    <!-- 遊戲實戰介面 -->
+    <div id="game-view" class="hidden flex-1 flex flex-col z-10">
+        <div class="p-4 flex justify-between items-center bg-black/60 border-b border-white/5 backdrop-blur-md">
+            <div class="flex items-center gap-6">
+                <div class="flex flex-col">
+                    <span class="text-[10px] text-gray-500 font-game">ROOM CODE</span>
+                    <span id="game-room-id" class="text-sm font-game font-bold text-blue-400">#000000</span>
+                </div>
+                <div id="game-status-pill" class="px-4 py-1.5 rounded-full text-[10px] font-bold bg-blue-600 text-white animate-pulse">
+                    正在同步...
+                </div>
+            </div>
+            <div class="flex items-center gap-4">
+                <div id="player-uid-display" class="text-[10px] font-mono text-gray-600">ID: ...</div>
+                <button id="btn-quit-game" class="p-2 text-gray-500 hover:text-red-500 transition-colors text-xs font-bold uppercase tracking-widest">QUIT</button>
+            </div>
         </div>
 
-        <!-- 牌桌區 -->
-        <div class="flex-1 relative flex flex-col items-center justify-center">
-            <!-- 對手 -->
-            <div id="opponents-container" class="flex gap-12 mb-16 opacity-50">
+        <!-- 牌桌 -->
+        <div class="flex-1 relative flex flex-col items-center justify-center p-4">
+            <!-- 其他玩家區 -->
+            <div id="opponents-grid" class="absolute inset-x-0 top-12 flex justify-center gap-8 md:gap-20">
                 <!-- 動態生成對手 -->
             </div>
 
-            <!-- 中心堆疊 -->
-            <div class="flex items-center gap-12">
+            <!-- 中心區域 -->
+            <div class="flex flex-col md:flex-row items-center gap-8 md:gap-16">
                 <!-- 抽牌堆 -->
-                <div id="draw-deck" class="w-24 h-36 rounded-xl bg-gray-900 border-2 border-white/5 flex items-center justify-center cursor-pointer hover:border-blue-500 transition-all shadow-2xl relative group">
-                    <div class="absolute inset-1 rounded-lg border border-white/5 flex items-center justify-center bg-gradient-to-br from-gray-800 to-black">
-                        <span class="text-white/20 font-black text-xl italic rotate-45">NOU</span>
+                <div id="deck-stack" class="group relative cursor-pointer">
+                    <div class="w-24 h-36 rounded-xl bg-gray-900 border-2 border-white/10 flex items-center justify-center transform group-hover:scale-105 group-hover:-translate-y-1 transition-all card-shadow">
+                        <div class="absolute inset-1 rounded-lg border border-white/5 bg-gradient-to-br from-gray-800 to-black flex items-center justify-center">
+                            <span class="text-white/20 font-game font-black text-xl italic rotate-45">NOU!</span>
+                        </div>
                     </div>
+                    <div class="absolute -bottom-6 left-0 right-0 text-center text-[10px] font-game text-gray-500">DRAW</div>
                 </div>
 
                 <!-- 棄牌堆 -->
-                <div id="discard-pile" class="w-24 h-36 rounded-xl shadow-2xl transition-all duration-500 relative">
+                <div id="discard-stack" class="relative">
                     <!-- 當前棄牌 -->
                 </div>
             </div>
+            
+            <div id="turn-announcement" class="mt-8 text-xl font-game font-bold text-blue-400">
+                <!-- 輪到誰 -->
+            </div>
         </div>
 
-        <!-- 玩家手牌區 -->
-        <div class="h-64 bg-gradient-to-t from-black/80 to-transparent flex flex-col items-center justify-end pb-8 overflow-hidden">
-            <div id="hand-container" class="flex -space-x-10 px-12 transition-all">
-                <!-- 手牌動態生成 -->
+        <!-- 手牌區 -->
+        <div class="h-64 relative flex flex-col items-center justify-end pb-10">
+            <div class="absolute top-0 inset-x-0 h-20 bg-gradient-to-t from-black/80 to-transparent pointer-events-none"></div>
+            <div id="my-hand" class="flex -space-x-8 px-12 transition-all duration-300 items-end">
+                <!-- 手牌 -->
             </div>
         </div>
     </div>
 
-    <!-- Firebase & Logic -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, getDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot, updateDoc, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        // --- 全域變數 ---
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'nou-v2-online';
+
+        // 狀態變數
+        let user = null;
+        let currentRoomId = null;
+        let roomData = null;
+        let unsubscribeRoom = null;
+
         const COLORS = ['red', 'blue', 'green', 'yellow'];
         const VALUES = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'SKIP', 'REV', '+2'];
-        let currentUser = null;
-        let roomData = null;
-        let appId = typeof __app_id !== 'undefined' ? __app_id : 'nou-battle-v1';
-        let db, auth;
 
-        // --- 初始化 Firebase ---
-        async function startApp() {
-            try {
-                const config = JSON.parse(__firebase_config);
-                const app = initializeApp(config);
-                auth = getAuth(app);
-                db = getFirestore(app);
-
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    await signInWithCustomToken(auth, __initial_auth_token);
-                } else {
-                    await signInAnonymously(auth);
-                }
-
-                onAuthStateChanged(auth, (user) => {
-                    currentUser = user;
-                    document.getElementById('loader').classList.add('hidden');
-                    document.getElementById('menu-view').classList.remove('hidden');
-                });
-            } catch (err) {
-                console.error("初始化失敗:", err);
-                // 離線降級處理
-                document.getElementById('loader').classList.add('hidden');
-                document.getElementById('menu-view').classList.remove('hidden');
-                alert("無法連接到資料庫，僅能使用單機模式");
-            }
+        // 初始化背景星星
+        const container = document.getElementById('stars-container');
+        for(let i=0; i<100; i++) {
+            const star = document.createElement('div');
+            star.className = 'star';
+            star.style.width = Math.random() * 3 + 'px';
+            star.style.height = star.style.width;
+            star.style.left = Math.random() * 100 + '%';
+            star.style.top = Math.random() * 100 + '%';
+            star.style.setProperty('--duration', (Math.random() * 3 + 2) + 's');
+            container.appendChild(star);
         }
 
-        // --- 遊戲邏輯 ---
+        // --- 核心邏輯 ---
+
         const createCard = () => ({
             id: Math.random().toString(36).substr(2, 9),
             color: COLORS[Math.floor(Math.random() * COLORS.length)],
             value: VALUES[Math.floor(Math.random() * VALUES.length)]
         });
 
-        const getColorGradient = (color) => {
+        const getCardStyle = (color) => {
             const map = {
-                red: 'from-red-500 to-red-700',
-                blue: 'from-blue-500 to-blue-700',
-                green: 'from-green-500 to-green-700',
-                yellow: 'from-yellow-400 to-yellow-600'
+                red: 'from-red-500 to-red-800 border-red-400/30',
+                blue: 'from-blue-500 to-blue-800 border-blue-400/30',
+                green: 'from-green-500 to-green-800 border-green-400/30',
+                yellow: 'from-yellow-400 to-yellow-700 border-yellow-300/30'
             };
-            return map[color] || 'from-gray-500 to-gray-700';
+            return map[color] || 'from-gray-700 to-gray-900 border-gray-500/30';
         };
 
-        window.playCard = async (cardId) => {
-            if (!roomData || roomData.turn !== currentUser.uid) return;
-            const player = roomData.players[currentUser.uid];
-            const card = player.hand.find(c => c.id === cardId);
-            
-            // 規則檢查
-            if (card.color === roomData.discardPile.color || card.value === roomData.discardPile.value) {
-                const newHand = player.hand.filter(c => c.id !== cardId);
-                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', roomData.id);
-                
-                // 下一個玩家
-                const currentIndex = roomData.playerOrder.indexOf(currentUser.uid);
-                const nextIndex = (currentIndex + 1) % roomData.playerOrder.length;
-                const nextTurn = roomData.playerOrder[nextIndex];
+        async function initAuth() {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+                await signInAnonymously(auth);
+            }
+        }
 
-                await updateDoc(roomRef, {
+        onAuthStateChanged(auth, (u) => {
+            user = u;
+            if (user) {
+                document.getElementById('loader').classList.add('hidden');
+                document.getElementById('menu-view').classList.remove('hidden');
+                document.getElementById('player-uid-display').innerText = `ID: ${user.uid.slice(0,8)}`;
+            }
+        });
+
+        // 建立房間
+        async function createRoom() {
+            if (!user) return;
+            const roomId = Math.floor(100000 + Math.random() * 900000).toString();
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', roomId);
+            
+            const initialData = {
+                id: roomId,
+                host: user.uid,
+                status: 'waiting', // waiting, playing
+                playerOrder: [user.uid],
+                players: {
+                    [user.uid]: { uid: user.uid, name: `Player_${user.uid.slice(0,4)}`, hand: [], isReady: true }
+                },
+                turn: user.uid,
+                discardPile: createCard(),
+                direction: 1 // 1 正向, -1 反向
+            };
+
+            await setDoc(roomRef, initialData);
+            listenToRoom(roomId);
+        }
+
+        // 加入房間
+        async function joinRoom(roomId) {
+            if (!user || !roomId) return;
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', roomId);
+            const snap = await getDoc(roomRef);
+            
+            if (!snap.exists()) {
+                alert("房間不存在！");
+                return;
+            }
+
+            const data = snap.data();
+            if (data.status !== 'waiting') {
+                alert("遊戲已在進行中...");
+                return;
+            }
+
+            if (data.playerOrder.length >= 4) {
+                alert("房間已滿！");
+                return;
+            }
+
+            await updateDoc(roomRef, {
+                playerOrder: arrayUnion(user.uid),
+                [`players.${user.uid}`]: { uid: user.uid, name: `Player_${user.uid.slice(0,4)}`, hand: [], isReady: true }
+            });
+
+            listenToRoom(roomId);
+        }
+
+        function listenToRoom(roomId) {
+            currentRoomId = roomId;
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', roomId);
+            
+            unsubscribeRoom = onSnapshot(roomRef, (doc) => {
+                if (!doc.exists()) {
+                    alert("房間已被關閉");
+                    location.reload();
+                    return;
+                }
+                roomData = doc.data();
+                updateUI();
+            }, (error) => console.error("Firestore Error:", error));
+        }
+
+        async function startGame() {
+            if (!roomData || roomData.host !== user.uid) return;
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomId);
+            
+            // 為每位玩家發 7 張牌
+            const updates = { status: 'playing' };
+            roomData.playerOrder.forEach(uid => {
+                updates[`players.${uid}.hand`] = Array.from({length: 7}, createCard);
+            });
+
+            await updateDoc(roomRef, updates);
+        }
+
+        window.playCard = async (cardId) => {
+            if (!roomData || roomData.status !== 'playing' || roomData.turn !== user.uid) return;
+            
+            const player = roomData.players[user.uid];
+            const card = player.hand.find(c => c.id === cardId);
+            const topCard = roomData.discardPile;
+
+            // 規則：顏色或數字/類型相同
+            if (card.color === topCard.color || card.value === topCard.value) {
+                const newHand = player.hand.filter(c => c.id !== cardId);
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomId);
+                
+                // 計算下一個玩家
+                let nextIndex = (roomData.playerOrder.indexOf(user.uid) + roomData.direction + roomData.playerOrder.length) % roomData.playerOrder.length;
+                
+                // 特殊牌邏輯 (簡單版)
+                if (card.value === 'SKIP') {
+                    nextIndex = (nextIndex + roomData.direction + roomData.playerOrder.length) % roomData.playerOrder.length;
+                }
+                
+                const updates = {
                     discardPile: card,
-                    [`players.${currentUser.uid}.hand`]: newHand,
-                    turn: nextTurn
-                });
+                    [`players.${user.uid}.hand`]: newHand,
+                    turn: roomData.playerOrder[nextIndex]
+                };
+
+                if (card.value === 'REV') {
+                    updates.direction = roomData.direction * -1;
+                    // 如果只有兩個人，迴轉效果等同於 Skip
+                    if (roomData.playerOrder.length === 2) {
+                        updates.turn = user.uid; 
+                    } else {
+                        const newRevIndex = (roomData.playerOrder.indexOf(user.uid) + (roomData.direction * -1) + roomData.playerOrder.length) % roomData.playerOrder.length;
+                        updates.turn = roomData.playerOrder[newRevIndex];
+                    }
+                }
+
+                await updateDoc(roomRef, updates);
             }
         };
 
         window.drawCard = async () => {
-            if (!roomData || roomData.turn !== currentUser.uid) return;
+            if (!roomData || roomData.status !== 'playing' || roomData.turn !== user.uid) return;
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomId);
             const newCard = createCard();
-            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', roomData.id);
-            const currentHand = roomData.players[currentUser.uid].hand;
             
             await updateDoc(roomRef, {
-                [`players.${currentUser.uid}.hand`]: [...currentHand, newCard]
+                [`players.${user.uid}.hand`]: [...roomData.players[user.uid].hand, newCard]
             });
         };
 
-        function render() {
+        function updateUI() {
             if (!roomData) return;
-            
-            const isMyTurn = roomData.turn === currentUser.uid;
-            const indicator = document.getElementById('turn-indicator');
-            indicator.innerText = isMyTurn ? '你的回合' : '等待對手中...';
-            indicator.className = `px-4 py-1.5 rounded-full text-[10px] font-bold ${isMyTurn ? 'bg-blue-600 shadow-lg shadow-blue-500/50 text-white' : 'bg-gray-800 text-gray-500'}`;
 
-            // 渲染棄牌堆
-            const discard = roomData.discardPile;
-            const discardEl = document.getElementById('discard-pile');
-            discardEl.className = `w-24 h-36 rounded-xl bg-gradient-to-br ${getColorGradient(discard.color)} border-2 border-white/20 p-3 flex flex-col justify-between shadow-2xl`;
-            discardEl.innerHTML = `<span class="font-black text-[10px]">${discard.value}</span><span class="text-3xl font-black italic text-center">${discard.value}</span><span class="font-black text-[10px] rotate-180 self-end">${discard.value}</span>`;
-
-            // 渲染對手
-            const opponentsContainer = document.getElementById('opponents-container');
-            opponentsContainer.innerHTML = '';
-            roomData.playerOrder.forEach(uid => {
-                if (uid === currentUser.uid) return;
-                const p = roomData.players[uid];
-                const active = roomData.turn === uid;
-                opponentsContainer.innerHTML += `
-                    <div class="flex flex-col items-center gap-2 ${active ? 'opacity-100' : 'opacity-40'}">
-                        <div class="w-12 h-12 rounded-full bg-gradient-to-br from-gray-700 to-black border-2 ${active ? 'border-blue-500 shadow-lg shadow-blue-500/50' : 'border-white/10'} flex items-center justify-center font-bold text-xs uppercase">${p.name[0]}</div>
-                        <div class="flex flex-col items-center">
-                            <span class="text-[8px] font-bold text-gray-400">${p.name}</span>
-                            <span class="text-[10px] font-black text-blue-400">${p.hand.length} 張</span>
+            // 1. 視圖切換
+            if (roomData.status === 'waiting') {
+                document.getElementById('menu-view').classList.add('hidden');
+                document.getElementById('game-view').classList.add('hidden');
+                document.getElementById('lobby-view').classList.remove('hidden');
+                
+                document.getElementById('lobby-room-display').innerText = `#${roomData.id}`;
+                const list = document.getElementById('lobby-player-list');
+                list.innerHTML = roomData.playerOrder.map(uid => `
+                    <div class="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/5">
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center text-[10px] font-bold">P</div>
+                            <span class="text-sm font-bold ${uid === user.uid ? 'text-blue-400' : ''}">${roomData.players[uid].name} ${uid === roomData.host ? '👑' : ''}</span>
                         </div>
+                        <span class="text-[10px] text-green-500 font-bold uppercase tracking-tighter">Connected</span>
+                    </div>
+                `).join('');
+
+                if (user.uid === roomData.host) {
+                    document.getElementById('btn-start-game').classList.remove('hidden');
+                    document.getElementById('lobby-host-msg').classList.add('hidden');
+                }
+            } else {
+                document.getElementById('lobby-view').classList.add('hidden');
+                document.getElementById('game-view').classList.remove('hidden');
+
+                // 遊戲中 UI
+                document.getElementById('game-room-id').innerText = `#${roomData.id}`;
+                const isMyTurn = roomData.turn === user.uid;
+                const statusPill = document.getElementById('game-status-pill');
+                statusPill.innerText = isMyTurn ? '你的回合' : '等待對手';
+                statusPill.className = `px-4 py-1.5 rounded-full text-[10px] font-bold transition-all ${isMyTurn ? 'bg-blue-600 shadow-lg shadow-blue-500/50 text-white' : 'bg-gray-800 text-gray-500'}`;
+                
+                document.getElementById('turn-announcement').innerText = isMyTurn ? "輪到你了！" : `等待 ${roomData.players[roomData.turn].name}`;
+
+                // 棄牌堆
+                const discard = roomData.discardPile;
+                const discardStack = document.getElementById('discard-stack');
+                discardStack.innerHTML = `
+                    <div class="w-24 h-36 rounded-xl bg-gradient-to-br ${getCardStyle(discard.color)} border-2 p-3 flex flex-col justify-between shadow-2xl transform rotate-3 scale-110">
+                        <span class="font-game font-black text-[10px]">${discard.value}</span>
+                        <span class="text-3xl font-game font-black italic text-center">${discard.value}</span>
+                        <span class="font-game font-black text-[10px] rotate-180 self-end">${discard.value}</span>
                     </div>
                 `;
-            });
 
-            // 渲染玩家手牌
-            const handContainer = document.getElementById('hand-container');
-            handContainer.innerHTML = '';
-            const myHand = roomData.players[currentUser.uid].hand;
-            myHand.forEach((card, i) => {
-                const cardEl = document.createElement('div');
-                cardEl.className = `w-24 h-36 rounded-xl bg-gradient-to-br ${getColorGradient(card.color)} border-2 border-white/20 p-3 flex flex-col justify-between shadow-xl cursor-pointer transform hover:-translate-y-12 transition-all hover:z-50`;
-                cardEl.innerHTML = `<span class="font-black text-[10px]">${card.value}</span><span class="text-3xl font-black italic text-center">${card.value}</span><span class="font-black text-[10px] rotate-180 self-end">${card.value}</span>`;
-                cardEl.onclick = () => window.playCard(card.id);
-                handContainer.appendChild(cardEl);
-            });
-        }
+                // 對手區域
+                const oppGrid = document.getElementById('opponents-grid');
+                oppGrid.innerHTML = '';
+                roomData.playerOrder.filter(uid => uid !== user.uid).forEach(uid => {
+                    const p = roomData.players[uid];
+                    const active = roomData.turn === uid;
+                    oppGrid.innerHTML += `
+                        <div class="flex flex-col items-center gap-2 transition-all ${active ? 'scale-110' : 'opacity-50'}">
+                            <div class="relative">
+                                <div class="w-14 h-14 rounded-full bg-gradient-to-br from-gray-700 to-black border-2 ${active ? 'border-blue-400' : 'border-white/10'} flex items-center justify-center font-bold text-sm">
+                                    ${p.name[0]}
+                                </div>
+                                <div class="absolute -top-1 -right-1 bg-blue-600 text-[8px] px-1.5 py-0.5 rounded-full font-black">${p.hand.length}</div>
+                            </div>
+                            <span class="text-[10px] font-bold tracking-widest text-gray-400 uppercase">${p.name}</span>
+                        </div>
+                    `;
+                });
 
-        async function createRoom(mode) {
-            const id = Math.floor(100000 + Math.random() * 900000).toString();
-            const data = {
-                id,
-                status: 'playing',
-                turn: currentUser.uid,
-                playerOrder: [currentUser.uid],
-                discardPile: createCard(),
-                players: {
-                    [currentUser.uid]: { uid: currentUser.uid, name: "我", hand: Array.from({length:7}, createCard), isBot: false }
-                }
-            };
-
-            if (mode === 'solo') {
-                ['AI 星爵', 'AI 嘉摩拉', 'AI 格魯特'].forEach((name, i) => {
-                    const bid = `bot_${i}`;
-                    data.players[bid] = { uid: bid, name, hand: Array.from({length:7}, createCard), isBot: true };
-                    data.playerOrder.push(bid);
+                // 我的手牌
+                const handContainer = document.getElementById('my-hand');
+                handContainer.innerHTML = '';
+                const myHand = roomData.players[user.uid].hand;
+                myHand.forEach(card => {
+                    const canPlay = isMyTurn && (card.color === discard.color || card.value === discard.value);
+                    const cardEl = document.createElement('div');
+                    cardEl.className = `w-24 h-36 rounded-xl bg-gradient-to-br ${getCardStyle(card.color)} border-2 p-3 flex flex-col justify-between card-shadow cursor-pointer transform hover:-translate-y-8 transition-all ${canPlay ? 'hover:scale-110 z-10' : 'brightness-50 grayscale-[0.2]'}`;
+                    cardEl.innerHTML = `
+                        <span class="font-game font-black text-[10px]">${card.value}</span>
+                        <span class="text-3xl font-game font-black italic text-center pointer-events-none">${card.value}</span>
+                        <span class="font-game font-black text-[10px] rotate-180 self-end">${card.value}</span>
+                    `;
+                    cardEl.onclick = () => window.playCard(card.id);
+                    handContainer.appendChild(cardEl);
                 });
             }
-
-            await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'rooms', id), data);
-            joinGame(id);
         }
 
-        function joinGame(id) {
-            document.getElementById('display-room-id').innerText = `ROOM: #${id}`;
-            document.getElementById('menu-view').classList.add('hidden');
-            document.getElementById('game-view').classList.remove('hidden');
-            onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'rooms', id), (s) => {
-                if (s.exists()) {
-                    roomData = s.data();
-                    render();
-                }
-            });
-        }
-
-        // --- 事件綁定 ---
-        document.getElementById('btn-solo').onclick = () => createRoom('solo');
-        document.getElementById('btn-create').onclick = () => createRoom('multi');
-        document.getElementById('btn-join').onclick = () => {
-            const val = document.getElementById('room-id-input').value;
-            if(val) joinGame(val);
+        // --- 按鈕事件 ---
+        document.getElementById('btn-create-multi').onclick = createRoom;
+        document.getElementById('btn-join-multi').onclick = () => {
+            const val = document.getElementById('room-input').value;
+            if (val) joinRoom(val);
         };
-        document.getElementById('btn-exit').onclick = () => location.reload();
-        document.getElementById('draw-deck').onclick = () => window.drawCard();
+        document.getElementById('btn-start-game').onclick = startGame;
+        document.getElementById('btn-leave-lobby').onclick = () => location.reload();
+        document.getElementById('btn-quit-game').onclick = () => location.reload();
+        document.getElementById('deck-stack').onclick = () => window.drawCard();
 
-        // 啟動
-        startApp();
+        initAuth();
     </script>
 </body>
 </html>
