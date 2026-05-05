@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NOU! 星際對戰 - 繁體中文版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot, updateDoc, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- 全域變數與環境配置 ---
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'nou-star-battle';
+        
+        // 初始化 Firebase
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // 遊戲常數
+        const COLORS = ['red', 'blue', 'green', 'yellow'];
+        const VALUES = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'SKIP', 'REV', '+2'];
+
+        // --- 狀態管理 ---
+        let currentUser = null;
+        let currentRoomId = '';
+        let roomData = null;
+
+        // --- UI 元素 ---
+        const menuView = document.getElementById('menu-view');
+        const gameView = document.getElementById('game-view');
+        const authErrorView = document.getElementById('auth-error');
+        const roomIdInput = document.getElementById('room-id-input');
+        const errorMsg = document.getElementById('error-msg');
+
+        // --- 遊戲邏輯函數 ---
+        
+        async function initAuth() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                console.error("驗證失敗:", err);
+                showAuthError(err.message);
+            }
+        }
+
+        function showAuthError(msg) {
+            authErrorView.classList.remove('hidden');
+            menuView.classList.add('hidden');
+            gameView.classList.add('hidden');
+            document.getElementById('debug-info').innerText = msg;
+        }
+
+        const generateCard = () => ({
+            id: Math.random().toString(36).substr(2, 9),
+            color: COLORS[Math.floor(Math.random() * COLORS.length)],
+            value: VALUES[Math.floor(Math.random() * VALUES.length)],
+        });
+
+        const generateRoomId = () => Math.floor(100000 + Math.random() * 900000).toString();
+
+        async function createRoom(mode) {
+            if (!currentUser) return;
+            const newId = generateRoomId();
+            const initialHand = Array.from({ length: 7 }, generateCard);
+            const initialDiscard = generateCard();
+
+            const data = {
+                id: newId,
+                host: currentUser.uid,
+                mode: mode,
+                status: 'playing',
+                turn: currentUser.uid,
+                direction: 1,
+                discardPile: initialDiscard,
+                players: {
+                    [currentUser.uid]: {
+                        uid: currentUser.uid,
+                        name: `玩家${currentUser.uid.slice(0,3)}`,
+                        hand: initialHand,
+                        isBot: false
+                    }
+                },
+                playerOrder: [currentUser.uid]
+            };
+
+            if (mode === 'solo') {
+                const bots = ["AI 星爵", "AI 嘉摩拉", "AI 格魯特"];
+                bots.forEach((name, i) => {
+                    const botId = `bot_${i}`;
+                    data.players[botId] = {
+                        uid: botId,
+                        name: name,
+                        hand: Array.from({ length: 7 }, generateCard),
+                        isBot: true
+                    };
+                    data.playerOrder.push(botId);
+                });
+            }
+
+            try {
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'rooms', newId), data);
+                currentRoomId = newId;
+                startListening(newId);
+                switchView('game');
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function joinRoom() {
+            const id = roomIdInput.value.trim();
+            if (!id || !currentUser) return;
+            
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', id);
+            try {
+                const snap = await getDoc(roomRef);
+                if (snap.exists()) {
+                    const data = snap.data();
+                    const updatedPlayers = { ...data.players };
+                    updatedPlayers[currentUser.uid] = {
+                        uid: currentUser.uid,
+                        name: `玩家${currentUser.uid.slice(0,3)}`,
+                        hand: Array.from({ length: 7 }, generateCard),
+                        isBot: false
+                    };
+                    const newOrder = data.playerOrder.includes(currentUser.uid) ? data.playerOrder : [...data.playerOrder, currentUser.uid];
+                    await updateDoc(roomRef, { players: updatedPlayers, playerOrder: newOrder });
+                    currentRoomId = id;
+                    startListening(id);
+                    switchView('game');
+                } else {
+                    alert('找不到該房間！');
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function startListening(id) {
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', id);
+            onSnapshot(roomRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    roomData = docSnap.data();
+                    renderGame();
+                }
+            }, (err) => console.error("監聽失敗:", err));
+        }
+
+        function switchView(view) {
+            menuView.classList.add('hidden');
+            gameView.classList.add('hidden');
+            if (view === 'menu') menuView.classList.remove('hidden');
+            if (view === 'game') gameView.classList.remove('hidden');
+        }
+
+        function renderGame() {
+            document.getElementById('display-room-id').innerText = `ROOM: #${currentRoomId}`;
+            const turnIndicator = document.getElementById('turn-indicator');
+            const isMyTurn = roomData.turn === currentUser.uid;
+            
+            turnIndicator.innerText = isMyTurn ? '輪到你了' : '等待對方...';
+            turnIndicator.className = `px-4 py-1.5 rounded-full text-[10px] font-bold ${isMyTurn ? 'bg-blue-600 shadow-lg shadow-blue-500/20' : 'bg-gray-800 text-gray-500'}`;
+
+            // 渲染手牌
+            const handContainer = document.getElementById('hand-container');
+            const myHand = roomData.players[currentUser.uid]?.hand || [];
+            handContainer.innerHTML = '';
+            
+            myHand.forEach((card, idx) => {
+                const cardEl = document.createElement('div');
+                const rotation = (idx - (myHand.length - 1) / 2) * 4;
+                const colorClass = getColorClass(card.color);
+                
+                cardEl.className = `w-20 h-32 md:w-24 md:h-36 rounded-2xl bg-gradient-to-br ${colorClass} border-2 border-white/20 p-3 flex flex-col justify-between shadow-xl cursor-pointer transition-all hover:-translate-y-8 hover:z-50 active:scale-95 flex-shrink-0`;
+                cardEl.style.transform = `rotate(${rotation}deg)`;
+                cardEl.innerHTML = `
+                    <span class="text-xs font-black">${card.value}</span>
+                    <div class="flex-1 flex items-center justify-center">
+                        <span class="text-3xl font-black italic">${card.value}</span>
+                    </div>
+                    <span class="text-xs font-black rotate-180 self-end">${card.value}</span>
+                `;
+                handContainer.appendChild(cardEl);
+            });
+
+            // 渲染棄牌
+            const discardEl = document.getElementById('discard-pile');
+            const discard = roomData.discardPile;
+            discardEl.className = `w-24 h-36 rounded-2xl bg-gradient-to-br ${getColorClass(discard.color)} border-2 border-white/20 p-3 flex flex-col justify-between shadow-2xl relative z-10`;
+            discardEl.innerHTML = `
+                <span class="text-xs font-black text-white">${discard.value}</span>
+                <div class="flex-1 flex items-center justify-center">
+                    <span class="text-3xl font-black italic text-white">${discard.value}</span>
+                </div>
+                <span class="text-xs font-black rotate-180 self-end text-white">${discard.value}</span>
+            `;
+        }
+
+        function getColorClass(color) {
+            const classes = {
+                red: 'from-red-500 to-red-600',
+                blue: 'from-blue-500 to-blue-600',
+                green: 'from-green-500 to-green-600',
+                yellow: 'from-yellow-400 to-yellow-500',
+            };
+            return classes[color] || 'from-gray-500 to-gray-600';
+        }
+
+        // --- 初始化事件監聽 ---
+        window.addEventListener('load', () => {
+            initAuth();
+            onAuthStateChanged(auth, (u) => {
+                if (u) currentUser = u;
+            });
+
+            document.getElementById('btn-solo').onclick = () => createRoom('solo');
+            document.getElementById('btn-multi').onclick = () => createRoom('multi');
+            document.getElementById('btn-join').onclick = joinRoom;
+            document.getElementById('btn-exit').onclick = () => switchView('menu');
+            document.getElementById('btn-reload').onclick = () => window.location.reload();
+        });
+    </script>
+    <style>
+        body { background-color: #050507; color: white; font-family: system-ui, -apple-system, sans-serif; }
+        .bg-star-pattern {
+            background-image: radial-gradient(circle at 2px 2px, rgba(255,255,255,0.05) 1px, transparent 0);
+            background-size: 40px 40px;
+        }
+    </style>
+</head>
+<body class="bg-star-pattern overflow-hidden">
+
+    <!-- 驗證錯誤畫面 -->
+    <div id="auth-error" class="hidden min-h-screen flex flex-col items-center justify-center p-6">
+        <div class="bg-red-500/10 border border-red-500/50 p-8 rounded-3xl max-w-md w-full text-center">
+            <svg class="w-12 h-12 text-red-500 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+            <h2 class="text-2xl font-bold mb-2 text-white">連線異常</h2>
+            <p id="debug-info" class="text-gray-400 text-xs mb-6 break-all font-mono"></p>
+            <button id="btn-reload" class="w-full py-3 bg-red-600 rounded-xl font-bold hover:bg-red-500 transition-colors">重新整理載入配置</button>
+        </div>
+    </div>
+
+    <!-- 主選單 -->
+    <div id="menu-view" class="min-h-screen flex flex-col items-center justify-center p-6">
+        <div class="text-center mb-16">
+            <h1 class="text-8xl font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white to-gray-700">NOU!</h1>
+            <p class="text-blue-400 font-mono tracking-[0.5em] text-[10px] uppercase mt-2">ULTIMATE CHINESE EDITION</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-2xl">
+            <div class="bg-white/5 border border-white/10 p-8 rounded-3xl hover:bg-white/10 transition-all">
+                <h3 class="text-xl font-bold italic mb-6 flex items-center gap-2">
+                    <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2m16-10a4 4 0 11-8 0 4 4 0 018 0zm4 10v-2a4 4 0 00-3-3.87m-4-12a4 4 0 010 7.75"></path></svg>
+                    聯機對戰
+                </h3>
+                <input id="room-id-input" type="text" placeholder="輸入 6 位房號" class="w-full bg-black/40 border border-white/10 rounded-xl p-4 mb-4 text-center font-mono tracking-widest focus:border-blue-500 outline-none">
+                <button id="btn-join" class="w-full py-4 bg-blue-600 rounded-xl font-bold hover:bg-blue-500 shadow-lg shadow-blue-900/20">加入房間</button>
+            </div>
+
+            <div class="bg-white/5 border border-white/10 p-8 rounded-3xl hover:bg-white/10 transition-all">
+                <h3 class="text-xl font-bold italic mb-6 flex items-center gap-2">
+                    <svg class="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                    練習模式
+                </h3>
+                <div class="grid grid-cols-1 gap-3">
+                    <button id="btn-solo" class="py-4 bg-gradient-to-r from-purple-600 to-blue-600 rounded-xl font-bold hover:opacity-90">1 VS 3 電腦對戰</button>
+                    <button id="btn-multi" class="py-4 bg-white/5 border border-white/10 rounded-xl font-bold hover:bg-white/10">建立新房間</button>
+                </div>
+            </div>
+        </div>
+        <p class="mt-12 text-gray-700 text-[10px] tracking-widest uppercase">Firebase Cloud Storage Enabled</p>
+    </div>
+
+    <!-- 遊戲介面 -->
+    <div id="game-view" class="hidden min-h-screen flex flex-col">
+        <!-- 頂部導航 -->
+        <div class="p-4 flex justify-between items-center bg-black/50 border-b border-white/5 backdrop-blur-md">
+            <div class="flex items-center gap-4">
+                <div id="display-room-id" class="px-4 py-1.5 bg-white/5 rounded-full border border-white/10 text-[10px] font-mono tracking-widest uppercase text-blue-400">ROOM: #000000</div>
+                <div id="turn-indicator" class="px-4 py-1.5 rounded-full text-[10px] font-bold bg-gray-800 text-gray-500">等待中...</div>
+            </div>
+            <button id="btn-exit" class="p-2 hover:bg-red-500/20 rounded-lg text-gray-500 hover:text-red-400 transition-colors">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+        </div>
+
+        <!-- 桌面 -->
+        <div class="flex-1 relative flex flex-col items-center justify-center p-4">
+            <!-- 對手區 (簡化) -->
+            <div class="flex gap-8 mb-12 opacity-60">
+                <div class="flex flex-col items-center gap-1">
+                    <div class="w-10 h-10 rounded-full bg-gray-800 border border-white/10"></div>
+                    <span class="text-[8px] text-gray-500 uppercase">Opponent 1</span>
+                </div>
+                <div class="flex flex-col items-center gap-1">
+                    <div class="w-10 h-10 rounded-full bg-gray-800 border border-white/10"></div>
+                    <span class="text-[8px] text-gray-500 uppercase">Opponent 2</span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-12">
+                <!-- 抽牌堆 -->
+                <div class="w-24 h-36 rounded-2xl bg-gray-900 border border-white/10 flex items-center justify-center shadow-inner group cursor-pointer overflow-hidden">
+                   <div class="w-full h-full bg-gradient-to-br from-gray-800 to-black flex items-center justify-center border-4 border-black group-active:scale-95 transition-transform">
+                       <span class="text-white/10 font-black text-2xl rotate-45 italic">NOU</span>
+                   </div>
+                </div>
+
+                <!-- 棄牌堆 -->
+                <div id="discard-pile" class="w-24 h-36 rounded-2xl bg-gray-800 border border-white/10 shadow-2xl relative transition-all duration-500">
+                    <!-- 卡片動態生成 -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 玩家手牌區 -->
+        <div class="h-64 flex flex-col items-center">
+            <div id="hand-container" class="flex -space-x-8 md:-space-x-10 px-8 max-w-full overflow-x-auto no-scrollbar pb-10">
+                <!-- 卡片動態生成 -->
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>
